@@ -21,10 +21,14 @@ var cmdHistoryProbe = &commands.FullHandler{
 }
 
 func historyProbe(ce *commands.Event) {
+	runHistoryCheck(ce, false)
+}
+
+func runHistoryCheck(ce *commands.Event, preview bool) {
 	if ce.Sudo || ce.Portal != nil || ce.OrigRoomID == "" || ce.OrigRoomID != ce.User.ManagementRoom || ce.RoomID != ce.OrigRoomID || len(ce.Args) != 1 {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ce.Ctx, 45*time.Second)
+	ctx, cancel := context.WithTimeout(ce.Ctx, 2*time.Minute)
 	defer cancel()
 	members, err := ce.Bridge.Matrix.GetMembers(ctx, ce.RoomID)
 	if err != nil || len(members) != 2 {
@@ -62,7 +66,8 @@ func historyProbe(ce *commands.Event) {
 	}
 	defer release()
 	before := first.Timestamp.UnixMilli() - 1
-	page, err := client.Client.GetSecureHistoryClient().FetchMessages(ctx, client.historyDevice(), meta.JID(portal.ID).User, true, before, 50)
+	device := client.historyDevice()
+	page, err := client.Client.GetSecureHistoryClient().FetchMessages(ctx, device, meta.JID(portal.ID).User, true, before, 50)
 	switch {
 	case errors.Is(err, securehistory.ErrArchiveThreadNotFound):
 		ce.Reply("Thread not found in encrypted history.")
@@ -70,6 +75,8 @@ func historyProbe(ce *commands.Event) {
 		ce.Reply("Messenger rejected this archive range.")
 	case err != nil:
 		ce.Reply("Archive request failed.")
+	case preview:
+		client.previewHistory(ctx, ce, portal, device, page, before)
 	default:
 		ce.Reply("Archive records returned: %d. Before: %s UTC. More before: %t. No import performed.", len(page.Messages), first.Timestamp.UTC().Format(time.DateTime), *page.Range.HasMoreBefore)
 	}
