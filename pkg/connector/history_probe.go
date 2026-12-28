@@ -59,6 +59,10 @@ func runHistoryCheck(ce *commands.Event, preview bool) {
 		ce.Reply("No encrypted chat with an existing message to compare.")
 		return
 	}
+	if ce.Command == "history-archive" {
+		client.startArchive(ce, portal, first.Timestamp.UnixMilli()-1)
+		return
+	}
 	release, err := client.Main.acquireHistoryOnCreateSlot(ctx)
 	if err != nil {
 		ce.Reply("History import busy. Try again later.")
