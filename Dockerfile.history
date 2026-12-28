@@ -1,0 +1,10 @@
+FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS builder
+RUN apk add --no-cache git build-base olm-dev
+WORKDIR /build
+COPY . .
+ARG REVISION
+RUN go test -mod=readonly ./pkg/connector && go build -mod=readonly -trimpath -ldflags "-s -w -X main.Commit=${REVISION} -X main.Tag=v0.2612.0-history -X maunium.net/go/mautrix.GoModVersion=v0.34.0" -o /build/mautrix-meta ./cmd/mautrix-meta
+FROM dock.mau.dev/mautrix/meta:v0.2612.0@sha256:5a996399df188c6e5cf3a1c9c9636e488d1191f13b5eb12ed443d217bb360432
+ARG REVISION
+LABEL org.opencontainers.image.source="https://github.com/Scholdan/meta" org.opencontainers.image.revision=$REVISION
+COPY --from=builder /build/mautrix-meta /usr/bin/mautrix-meta

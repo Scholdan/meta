@@ -119,6 +119,10 @@ func (m *MetaClient) fetchFullHistoryOnCreate(ctx context.Context, params bridge
 		} else if older == nil || older.Pending {
 			break
 		}
+		if older.HasMore && (older.Cursor == "" || older.Cursor == cursor) {
+			log.Warn().Msg("History cursor stalled; ending pagination after this page")
+			older.HasMore = false
+		}
 		pages++
 		hasMore = older.HasMore
 		cursor = older.Cursor
@@ -136,6 +140,9 @@ func (m *MetaClient) fetchFullHistoryOnCreate(ctx context.Context, params bridge
 	}
 
 	resp.Messages = sortAndDedupHistory(messages)
+	if len(resp.Messages) > limit {
+		resp.Messages = resp.Messages[len(resp.Messages)-limit:]
+	}
 	resp.HasMore = hasMore
 	resp.Forward = true
 	resp.CompleteCallback = func() {
