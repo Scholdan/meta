@@ -146,7 +146,7 @@ func (m *MetaClient) archive(ctx context.Context, ce *commands.Event, portal *br
 		}
 		page, err := client.GetSecureHistoryClient().FetchMessages(ctx, device, thread, true, r.Before, r.Count)
 		if err != nil || page == nil || page.Range == nil || page.Range.HasMoreBefore == nil || len(page.Messages) > r.Count {
-			return nil, errors.New("Messenger range unavailable")
+			return nil, errors.New("requested Messenger range unavailable")
 		}
 		if _, err = m.saveHistoryEpochs(ctx, device, page.Epochs); err != nil {
 			return nil, errors.New("archive key update failed")
@@ -241,7 +241,7 @@ func (m *MetaClient) archive(ctx context.Context, ce *commands.Event, portal *br
 				txn := fmt.Sprintf("history-%x", sha256.Sum256(fmt.Appendf(nil, "%s/%s/%d", a.Room, msg.ID, j)))
 				resp, err := ce.Bot.SendMessage(ctx, a.Room, event.EventMessage, &event.Content{Parsed: body}, &bridgev2.MatrixSendExtra{Timestamp: msg.Timestamp, TransactionID: txn})
 				if err != nil || resp == nil || resp.EventID == "" {
-					return errors.New("Matrix send failed")
+					return errors.New("failed to send to Matrix")
 				}
 				a.Sent++
 				a.LastMS = msg.Timestamp.UnixMilli()
