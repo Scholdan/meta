@@ -59,6 +59,12 @@ func (m *MetaClient) e2eeEventHandler(rawEvt any) bool {
 			return false
 		}
 		return m.Main.Bridge.QueueRemoteEvent(m.UserLogin, &WAUndecryptableMessage{UndecryptableMessage: evt, m: m}).Success
+	case *events.Presence:
+		if p := m.Main.presenceProbe; p != nil {
+			p.mu.Lock()
+			p.window.EncryptedPresence++
+			p.mu.Unlock()
+		}
 	case *events.ChatPresence:
 		m.handleWAChatPresence(m.Main.Bridge.BackgroundCtx, evt)
 	case *events.Receipt:

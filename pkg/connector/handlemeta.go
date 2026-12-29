@@ -77,6 +77,7 @@ func (m *MetaClient) handleMetaEvent(ctx context.Context, rawEvt any) {
 
 	switch evt := rawEvt.(type) {
 	case *table.LSTable:
+		m.Main.presenceProbe.observe(evt, false)
 		log.Trace().Any("table", evt).Msg("Got new event")
 		log.Debug().Strs("table_fields", evt.NonNilFields()).Msg("Got new table")
 		for _, dis := range evt.LSDisableSyncForSyncGroup {
@@ -100,6 +101,7 @@ func (m *MetaClient) handleMetaEvent(ctx context.Context, rawEvt any) {
 		m.metaState = status.BridgeState{StateEvent: status.StateConnected}
 		m.sendBridgeState(m.metaState)
 		if tbl := m.initialTable.Swap(nil); tbl != nil {
+			m.Main.presenceProbe.observe(tbl, true)
 			log.Debug().Msg("Handling cached initial table")
 			m.parseAndQueueTable(ctx, tbl, true)
 		}

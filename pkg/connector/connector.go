@@ -16,6 +16,8 @@ import (
 )
 
 type MetaConnector struct {
+	presenceProbe *presenceProbe
+
 	Bridge      *bridgev2.Bridge
 	Config      Config
 	MsgConv     *msgconv.MessageConverter
@@ -62,6 +64,7 @@ func (m *MetaConnector) Start(ctx context.Context) error {
 		return bridgev2.DBUpgradeError{Err: err, Section: "meta"}
 	}
 	go m.mediaEditCacheExpireLoop(m.Bridge.BackgroundCtx)
+	m.startPresenceProbe()
 	return nil
 }
 

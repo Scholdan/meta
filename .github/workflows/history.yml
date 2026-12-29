@@ -1,7 +1,7 @@
 name: Messenger history image
 on:
   push:
-    branches: [history-on-create]
+    branches: [history-on-create, presence-probe]
 permissions:
   contents: read
 jobs:
