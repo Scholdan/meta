@@ -91,6 +91,9 @@ func (m *MetaClient) handleMetaEvent(ctx context.Context, rawEvt any) {
 		}
 		m.parseAndQueueTable(ctx, evt, false)
 	case *messagix.ConnectedEvent:
+		if p := m.Main.presenceProbe; p != nil && p.stream && m.Client != nil {
+			p.once.Do(func() { go m.Client.ProbePresence(ctx, m.Main.Bridge.Log) })
+		}
 		log.Debug().Msg("Initial connect to Meta socket completed")
 		m.permanentErrored.Store(false)
 		m.connectWaiter.Set()

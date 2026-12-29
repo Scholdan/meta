@@ -25,6 +25,8 @@ type presenceWindow struct {
 }
 
 type presenceProbe struct {
+	stream bool
+	once   sync.Once
 	mu     sync.Mutex
 	window presenceWindow
 }
@@ -76,7 +78,7 @@ func (m *MetaConnector) startPresenceProbe() {
 	if os.Getenv("META_PRESENCE_PROBE") != "1" {
 		return
 	}
-	p := &presenceProbe{}
+	p := &presenceProbe{stream: os.Getenv("META_PRESENCE_STREAM_PROBE") == "1"}
 	m.presenceProbe = p
 	go func() {
 		tick := time.NewTicker(time.Minute)
