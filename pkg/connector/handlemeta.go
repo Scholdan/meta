@@ -91,7 +91,9 @@ func (m *MetaClient) handleMetaEvent(ctx context.Context, rawEvt any) {
 		}
 		m.parseAndQueueTable(ctx, evt, false)
 	case *messagix.ConnectedEvent:
-		if p := m.Main.presenceProbe; p != nil && p.stream && m.Client != nil {
+		if m.Main.Config.PresenceOwner != "" {
+			m.startPresence(ctx)
+		} else if p := m.Main.presenceProbe; p != nil && p.stream && m.Client != nil {
 			p.once.Do(func() { go m.Client.ProbePresence(ctx, m.Main.Bridge.Log) })
 		}
 		log.Debug().Msg("Initial connect to Meta socket completed")
@@ -115,6 +117,7 @@ func (m *MetaClient) handleMetaEvent(ctx context.Context, rawEvt any) {
 			}
 		}()
 	case *messagix.TransientDisconnectEvent:
+		m.cancelPresence()
 		log.Debug().Err(evt.Err).Msg("Disconnected from Meta socket")
 		m.connectWaiter.Clear()
 		if m.metaState.StateEvent != status.StateBadCredentials {
@@ -131,6 +134,7 @@ func (m *MetaClient) handleMetaEvent(ctx context.Context, rawEvt any) {
 			go m.FullReconnect()
 		}
 	case *messagix.ReconnectedEvent:
+		m.startPresence(ctx)
 		if !m.firstE2EEConnectDone {
 			m.firstE2EEConnectDone = true
 			go m.tryConnectE2EE(false)
@@ -144,6 +148,7 @@ func (m *MetaClient) handleMetaEvent(ctx context.Context, rawEvt any) {
 			m.sendBridgeState(m.metaState)
 		}
 	case *messagix.PermanentErrorEvent:
+		m.cancelPresence()
 		if websocket.CloseStatus(evt.Err) == dgw.CloseStatusUnauthorized {
 			if m.canReconnect() {
 				log.Debug().Err(evt.Err).Msg("Doing full reconnect after socket was closed as unauthorized")

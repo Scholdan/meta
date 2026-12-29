@@ -20,7 +20,12 @@ type presenceTotals struct {
 	Snapshots, Changes, Online, Offline, Unknown, LastActive, Invalid atomic.Int64
 }
 
-func (t *presenceTotals) count(data []byte) {
+type PresenceUpdate struct {
+	Full   bool
+	Online map[int64]bool
+}
+
+func (t *presenceTotals) count(data []byte) *PresenceUpdate {
 	var pub struct {
 		PublishType     int
 		PresenceUpdates []struct {
@@ -31,7 +36,7 @@ func (t *presenceTotals) count(data []byte) {
 	}
 	if json.Unmarshal(data, &pub) != nil || pub.PresenceUpdates == nil {
 		t.Invalid.Add(1)
-		return
+		return nil
 	}
 	switch pub.PublishType {
 	case 1:
@@ -40,17 +45,21 @@ func (t *presenceTotals) count(data []byte) {
 		t.Changes.Add(1)
 	default:
 		t.Invalid.Add(1)
-		return
+		return nil
 	}
+	upt := &PresenceUpdate{Full: pub.PublishType == 1, Online: make(map[int64]bool)}
 	for _, u := range pub.PresenceUpdates {
-		if id, _ := u.UserID.Int64(); id <= 0 {
+		id, err := u.UserID.Int64()
+		if err != nil || id <= 0 {
 			continue
 		}
 		switch {
 		case u.PresenceStatus != nil && *u.PresenceStatus == 2:
 			t.Online.Add(1)
+			upt.Online[id] = true
 		case u.PresenceStatus != nil && *u.PresenceStatus == 0:
 			t.Offline.Add(1)
+			upt.Online[id] = false
 		default:
 			t.Unknown.Add(1)
 		}
@@ -58,6 +67,7 @@ func (t *presenceTotals) count(data []byte) {
 			t.LastActive.Add(1)
 		}
 	}
+	return upt
 }
 
 func (t *presenceTotals) report(log zerolog.Logger, state string) {
@@ -77,10 +87,16 @@ func presenceRequest(appID string) ([]byte, error) {
 
 // ProbePresence observes one authenticated session for at most 30 minutes.
 func (c *Client) ProbePresence(parent context.Context, log zerolog.Logger) {
+	ctx, cancel := context.WithTimeout(parent, 30*time.Minute)
+	defer cancel()
+	c.StreamPresence(ctx, log, nil)
+}
+
+func (c *Client) StreamPresence(parent context.Context, log zerolog.Logger, updates chan<- PresenceUpdate) {
 	if c.Platform != types.Messenger && c.Platform != types.Facebook {
 		return
 	}
-	ctx, cancel := context.WithTimeout(parent, 30*time.Minute)
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	var totals presenceTotals
 	defer totals.report(log, "finished")
@@ -98,6 +114,9 @@ func (c *Client) ProbePresence(parent context.Context, log zerolog.Logger) {
 		return
 	}
 	go func() {
+		if updates != nil {
+			return
+		}
 		tick := time.NewTicker(time.Minute)
 		defer tick.Stop()
 		for {
@@ -109,7 +128,8 @@ func (c *Client) ProbePresence(parent context.Context, log zerolog.Logger) {
 			}
 		}
 	}()
-	for attempt := 0; attempt < 3 && ctx.Err() == nil && c.IsConnected(); attempt++ {
+	for attempt := 0; ctx.Err() == nil && c.IsConnected(); attempt++ {
+		started := time.Now()
 		attemptCtx, stop := context.WithCancel(ctx)
 		deadline := time.AfterFunc(45*time.Second, stop)
 		var terminated atomic.Bool
@@ -142,7 +162,12 @@ func (c *Client) ProbePresence(parent context.Context, log zerolog.Logger) {
 								}
 							}
 							if data := d.GetData(); data != nil {
-								totals.count(data.Bytes)
+								if u := totals.count(data.Bytes); u != nil && updates != nil {
+									select {
+									case updates <- *u:
+									case <-attemptCtx.Done():
+									}
+								}
 							}
 						}
 						return nil
@@ -165,13 +190,23 @@ func (c *Client) ProbePresence(parent context.Context, log zerolog.Logger) {
 			totals.report(log, "refused")
 			return
 		}
-		if attempt < 2 {
-			totals.report(log, "retry")
+		if updates != nil {
 			select {
+			case updates <- PresenceUpdate{Full: true}:
 			case <-ctx.Done():
 				return
-			case <-time.After((15 * time.Second) << attempt):
 			}
+			if time.Since(started) > 5*time.Minute {
+				attempt = 0
+			}
+		} else if attempt >= 2 {
+			return
+		}
+		totals.report(log, "retry")
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After((15 * time.Second) << min(attempt, 5)):
 		}
 	}
 }

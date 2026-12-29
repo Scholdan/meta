@@ -31,6 +31,9 @@ import (
 )
 
 type MetaClient struct {
+	stopPresence atomic.Pointer[context.CancelFunc]
+	presenceLock sync.Mutex
+
 	Main      *MetaConnector
 	Client    *messagix.Client
 	LoginMeta *metaid.UserLoginMetadata
@@ -668,6 +671,7 @@ func (m *MetaClient) Disconnect() {
 }
 
 func (m *MetaClient) disconnect(dumpState bool) (state json.RawMessage) {
+	m.cancelPresence()
 	m.permanentErrored.Store(false)
 	if stopConnectAttempt := m.stopConnectAttempt.Swap(nil); stopConnectAttempt != nil {
 		(*stopConnectAttempt)()

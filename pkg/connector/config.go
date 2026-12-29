@@ -27,6 +27,8 @@ type Config struct {
 	DisplaynameTemplate string             `yaml:"displayname_template"`
 	displaynameTemplate *template.Template `yaml:"-"`
 
+	PresenceOwner string `yaml:"presence_owner"`
+
 	// Only affects E2EE chats right now.
 	SendPresenceOnTyping      bool `yaml:"send_presence_on_typing"`
 	DisableViewOnce           bool `yaml:"disable_view_once"`
@@ -82,6 +84,7 @@ func upgradeConfig(helper up.Helper) {
 	helper.Copy(up.Int, "force_refresh_interval_seconds")
 	helper.Copy(up.Bool, "cache_connection_state")
 	helper.Copy(up.Bool, "send_presence_on_typing")
+	helper.Copy(up.Str, "presence_owner")
 	helper.Copy(up.Bool, "disable_view_once")
 	helper.Copy(up.Bool, "marketplace_space")
 	helper.Copy(up.Bool, "log_redacted_login_responses")

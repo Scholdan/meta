@@ -26,6 +26,20 @@ func TestPassivePresenceRequest(t *testing.T) {
 	}
 }
 
+func TestPresenceDelta(t *testing.T) {
+	var totals presenceTotals
+	u := totals.count([]byte(`{"publishType":2,"presenceUpdates":[{"userId":"7","presenceStatus":2},{"userId":8,"presenceStatus":0},{"userId":9,"presenceStatus":null}]}`))
+	if u == nil || u.Full || len(u.Online) != 2 || !u.Online[7] {
+		t.Fatal("status decoding failed")
+	}
+	if online, ok := u.Online[8]; !ok || online {
+		t.Fatal("explicit offline missing")
+	}
+	if totals.count([]byte(`{"publishType":1}`)) != nil {
+		t.Fatal("malformed snapshot must not reset all contacts")
+	}
+}
+
 func TestPresenceStreamTotals(t *testing.T) {
 	var totals presenceTotals
 	totals.count([]byte(`{"publishType":1,"presenceUpdates":[{"userId":"123456789","presenceStatus":2,"lastActiveTimeSeconds":"987654321"},{"userId":"0","presenceStatus":2}]}`))
